@@ -1,0 +1,52 @@
+env:
+  JUNIT_XML_FILE: tests/pytest.xml
+  QDB_ENCRYPT_TRAFFIC: "1"
+
+steps:
+  - step_id: build
+    label: Build
+    matrix:
+      # Unlike the Python API build, the resulting artifacts are not
+      # platform-specific, so we don't need to test every Python version on
+      # every platform. Instead, test the oldest and the latest supported
+      # versions of Python and stick to linux.
+      setup:
+        platform: [linux-amd64-core2]
+        build_type: [Release]
+        py: ["3.9", "3.14"]
+    container: { compose: docker/docker-compose.yml, run: python-build }
+    env:
+      CMAKE_BUILD_TYPE: "{{matrix.build_type}}"
+      PYTHON_VERSION: "{{matrix.py}}"
+    commands:
+      - echo \"+++ Start Services\"
+      - bash scripts/tests/setup/start-services.sh
+      - echo \"+++ Run Tests\"
+      - bash scripts/cicd/10.test.sh
+      - echo \"+++ Run build\"
+      - bash scripts/cicd/20.build.sh
+    plugins:
+      - bureau14/qdb-artifacts#master:
+          download:
+            clean: true
+            projects:
+              # qdb-api-python uploads one wheel per Python version: take the
+              # one of this cell's Python, not the default release variant.
+              - project_id: qdb-api-python
+                variant: "{{matrix.slug}}"
+                step: build
+                output-dir: qdb
+                files: ["quasardb-*.whl"]
+              - project_id: quasardb-build
+                step: build
+                variant: linux-core2-release
+                output-dir: qdb
+                extract: true
+                files: ["*-server.tar.zst!*", "*-utils.tar.zst!*"]
+          upload:
+            files: ["dist/qdb_cloudwatch-*.whl"]
+            base_dir: dist
+          promote: {}
+      - bureau14/qdb-test-report#master:
+          job:
+            junit_input_path: "tests/pytest.xml"
