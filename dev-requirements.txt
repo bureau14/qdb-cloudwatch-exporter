@@ -1,4 +1,4 @@
-setuptools==82.0.1
+setuptools==84.1.0
 pytest==8.4.2
 teamcity-messages==1.33
 wheel==0.47.0
